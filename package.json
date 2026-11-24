@@ -1,0 +1,52 @@
+{
+	"name": "n8n-nodes-industrylens",
+	"version": "0.1.0",
+	"description": "n8n community node for IndustryLens competitive intelligence (competitor profiles, moves, reports, comparisons, pricing changes, market landscape) via the IndustryLens MCP server.",
+	"license": "MIT",
+	"homepage": "https://industry-lens.com",
+	"keywords": [
+		"n8n-community-node-package",
+		"industrylens",
+		"competitive-intelligence"
+	],
+	"author": {
+		"name": "IndustryLens",
+		"email": "naveed@cheetahconversions.com"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/industrylens/n8n-nodes-industrylens.git"
+	},
+	"main": "index.js",
+	"scripts": {
+		"build": "tsc && gulp build:icons",
+		"dev": "tsc --watch",
+		"format": "prettier nodes credentials --write",
+		"lint": "eslint nodes credentials package.json",
+		"lintfix": "eslint nodes credentials package.json --fix",
+		"prepublishOnly": "npm run build && npm run lint"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"credentials": [
+			"dist/credentials/IndustryLensApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/IndustryLens/IndustryLens.node.js"
+		]
+	},
+	"devDependencies": {
+		"@typescript-eslint/parser": "^7.0.0",
+		"eslint": "^8.57.0",
+		"eslint-plugin-n8n-nodes-base": "^1.16.1",
+		"gulp": "^4.0.2",
+		"prettier": "^3.3.0",
+		"typescript": "^5.5.0"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}
