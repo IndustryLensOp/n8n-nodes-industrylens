@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-industrylens",
-  "version": "0.2.0",
-  "description": "n8n community node for IndustryLens competitive intelligence \u2014 a trigger plus a resource-based action node (competitors, moves, pricing, markets, reports, comparisons, battlecards, recommendations, facts/evidence and more) over the IndustryLens MCP server.",
+  "version": "0.3.0",
+  "description": "n8n community node for IndustryLens competitive intelligence — a trigger plus a resource-based action node (competitors, moves, pricing, markets, reports, comparisons, battlecards, recommendations, facts/evidence and more) over the IndustryLens MCP server.",
   "license": "MIT",
   "homepage": "https://industry-lens.com",
   "keywords": [
@@ -15,7 +15,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/IndustryLensOp/n8n-nodes-industrylens.git"
+    "url": "git+https://github.com/IndustryLensOp/n8n-nodes-industrylens.git"
   },
   "scripts": {
     "build": "n8n-node build",
