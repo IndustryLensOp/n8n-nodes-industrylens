@@ -1,0 +1,117 @@
+{
+	"name": "IndustryLens — New Move, AI Score, Slack Alert",
+	"nodes": [
+		{
+			"parameters": {
+				"event": "newCompetitorMove",
+				"minImportance": 0,
+				"limit": 50
+			},
+			"id": "a1b2c3d4-0001-4000-8000-000000000001",
+			"name": "IndustryLens Trigger",
+			"type": "n8n-nodes-industrylens.industryLensTrigger",
+			"typeVersion": 1,
+			"position": [260, 300],
+			"credentials": {
+				"industryLensApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "IndustryLens API"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"promptType": "define",
+				"text": "=A competitor move was just tracked:\n\nCompetitor: {{$json.competitor}}\nHeadline: {{$json.headline}}\nDetail: {{$json.detail}}\nDate: {{$json.date}}\n\nScore how urgent this is for our sales team to know about RIGHT NOW, from 1 (ignore) to 5 (alert immediately — e.g. a major pricing or packaging change, a funding round, an outage, or a head-to-head feature parity loss). Reply with ONLY a JSON object: {\"score\": <1-5>, \"reason\": \"<one sentence>\"}.",
+				"hasOutputParser": true
+			},
+			"id": "a1b2c3d4-0002-4000-8000-000000000002",
+			"name": "Score Urgency (AI Agent)",
+			"type": "@n8n/n8n-nodes-langchain.agent",
+			"typeVersion": 1.7,
+			"position": [500, 300]
+		},
+		{
+			"parameters": {
+				"jsonSchemaExample": "{\n  \"score\": 4,\n  \"reason\": \"Apollo cut enterprise pricing 20% - direct threat to our mid-market deals\"\n}"
+			},
+			"id": "a1b2c3d4-0003-4000-8000-000000000003",
+			"name": "Structured Output Parser",
+			"type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+			"typeVersion": 1.2,
+			"position": [500, 500]
+		},
+		{
+			"parameters": {
+				"model": "gpt-4o-mini",
+				"options": {}
+			},
+			"id": "a1b2c3d4-0004-4000-8000-000000000004",
+			"name": "OpenAI Chat Model",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.2,
+			"position": [420, 500]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+					"conditions": [
+						{
+							"id": "a1b2c3d4-0005-4000-8000-000000000005",
+							"leftValue": "={{$json.output.score}}",
+							"rightValue": 3,
+							"operator": { "type": "number", "operation": "gte" }
+						}
+					],
+					"combinator": "and"
+				}
+			},
+			"id": "a1b2c3d4-0006-4000-8000-000000000006",
+			"name": "Score >= 3?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2,
+			"position": [760, 300]
+		},
+		{
+			"parameters": {
+				"select": "channel",
+				"channelId": { "__rl": true, "mode": "name", "value": "sales-competitive-intel" },
+				"text": "=🚨 *{{$node[\"IndustryLens Trigger\"].json.competitor}}* — {{$node[\"IndustryLens Trigger\"].json.headline}}\n> {{$json.output.reason}}\n\nSource: {{$node[\"IndustryLens Trigger\"].json.source_url}}",
+				"otherOptions": {}
+			},
+			"id": "a1b2c3d4-0007-4000-8000-000000000007",
+			"name": "Post to Slack",
+			"type": "n8n-nodes-base.slack",
+			"typeVersion": 2.2,
+			"position": [1000, 220],
+			"credentials": {
+				"slackApi": {
+					"id": "REPLACE_WITH_CREDENTIAL_ID",
+					"name": "Slack account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"IndustryLens Trigger": {
+			"main": [[{ "node": "Score Urgency (AI Agent)", "type": "main", "index": 0 }]]
+		},
+		"OpenAI Chat Model": {
+			"ai_languageModel": [[{ "node": "Score Urgency (AI Agent)", "type": "ai_languageModel", "index": 0 }]]
+		},
+		"Structured Output Parser": {
+			"ai_outputParser": [[{ "node": "Score Urgency (AI Agent)", "type": "ai_outputParser", "index": 0 }]]
+		},
+		"Score Urgency (AI Agent)": {
+			"main": [[{ "node": "Score >= 3?", "type": "main", "index": 0 }]]
+		},
+		"Score >= 3?": {
+			"main": [[{ "node": "Post to Slack", "type": "main", "index": 0 }], []]
+		}
+	},
+	"pinData": {},
+	"meta": {
+		"instanceId": "example-only"
+	}
+}

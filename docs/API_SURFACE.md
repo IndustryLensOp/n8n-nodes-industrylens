@@ -81,6 +81,35 @@ this node — v1 implements only the 12 public-tier read tools above, callable
 with any valid API key (free or paid tier), which is the safe default for a
 community node.
 
+## v2 update (2026-12-18): account-tier surface discovered live
+
+The v1 note above ("account-scoped tools... out of scope for v1") is superseded.
+For v2, `tools/list` was called live against `https://api.industry-lens.com/mcp`
+using the QA test key (`QA_BOT_MCP_API_KEY`, account 447, in `Projectfiles/.env`;
+never create new keys/customer data for this). The account-tier endpoint returns
+**55 tools total**: the 8 original public tools plus 3 more public-read tools
+(`get_competitor_moves_diff`, `get_pricing_changes`, `get_market_landscape` moved
+into the shared `public-*` modules per `src/mcp/registry.ts`) and **44 account-tier
+tools** gated on `tenant:battlecards` (battlecards, recommendations, signals,
+call prep, review/hiring/tech-stack, capability/customer-voice/coverage,
+annotate-battlecard, on-chain vertical, customer-gaps, messaging-shifts,
+product-stage-trail, switching-flows, evidence, relationships, market-delta, and
+the Ultimo-era account/exec/social/campaign tools). Full tool list + input
+schemas captured in the session's scratchpad (`tools_full.json` /
+`tools_summary.txt`) and reflected in this package's node properties.
+
+The v2 IndustryLens node builds an explicit resource/operation for the tools named
+in the build spec (Competitor, Move, Pricing, Market, Report, Comparison,
+Battlecard, Recommendation, Fact/Evidence, Call Prep, My Account, Ask,
+Feedback/Newsletter — ~40 of the 55 tools) plus an **Advanced / Call Tool**
+catch-all (dynamic `tools/list`-backed dropdown + raw JSON arguments) for the
+remaining account-tier tools (hiring, tech stack, customer voice, exec brief,
+weekly catchup, social posts, campaigns, win/loss, messaging shifts, product
+stage trail, switching flows, self-position, adoption benchmarks, customer
+reference watch, likely competitors, analyst placements are covered both ways
+in places) so every tool the MCP exposes is reachable from the node, not only
+the ones with bespoke UI.
+
 ## Why an MCP client, not declarative REST
 
 No file under `src/routes/` exposes a GET/POST JSON REST route for competitor
