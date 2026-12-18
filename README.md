@@ -4,16 +4,14 @@ This is an n8n community node package for [IndustryLens](https://industry-lens.c
 live B2B competitive intelligence (competitor moves, pricing changes, battlecards,
 recommendations, market signals, published reports and head-to-head comparisons).
 
-It wraps the IndustryLens MCP server (`https://api.industry-lens.com/mcp` — IndustryLens
-has no separate REST API) as two ordinary n8n nodes, so a workflow never has to speak
-MCP/JSON-RPC directly:
+It calls the IndustryLens REST API (`https://api.industry-lens.com/v1`) and ships two nodes:
 
 - **IndustryLens** (action node) — a resource-based node covering every tool the
-  account's MCP key is entitled to: public-tier facts (competitors, moves, pricing,
+  account's API key is entitled to: public-tier facts (competitors, moves, pricing,
   markets, reports, comparisons) plus, for account-tier keys, battlecards,
   recommendations, facts/evidence, call prep, customer accounts, and a natural-language
   "Ask IndustryLens" operation. An **Advanced / Call Tool** operation exposes the full
-  MCP tool catalog (fetched live via `tools/list`) for anything without a dedicated
+  operation catalog (fetched live from `GET /v1/tools`) for anything without a dedicated
   operation yet.
 - **IndustryLens Trigger** (polling trigger) — starts a workflow on new competitor
   moves, pricing changes, recommendations, battlecard updates or facts.
@@ -75,12 +73,12 @@ is a real, free live check.
 | My Account (account) | List Customer Accounts, Prep for Account Call |
 | Ask (account) | Ask IndustryLens (free-text question) |
 | Feedback & Newsletter | Subscribe to Newsletter, Send Feedback, Suggest Intel |
-| Advanced | Call Tool (any MCP tool by name — hiring, tech stack, customer voice, exec brief, social posts, campaigns, win/loss, messaging shifts, product stage trail, switching flows, self-position, adoption benchmarks, weekly catchup, and more) |
+| Advanced | Call Tool (any API operation by name — hiring, tech stack, customer voice, exec brief, social posts, campaigns, win/loss, messaging shifts, product stage trail, switching flows, self-position, adoption benchmarks, weekly catchup, and more) |
 
 Competitor and Market fields are **resource locators**: pick live from a dropdown
 (fetched from `list_competitors` / `list_markets`) or type any name/domain/slug —
 list operations also support **Return All** (auto-pagination) and a **Simplify**
-toggle that returns the flattened array instead of the raw MCP envelope.
+toggle that returns the flattened array instead of the raw API response.
 
 ### IndustryLens Trigger (polling)
 
@@ -105,7 +103,7 @@ Built against n8n's community node API version 1. Tested with n8n 1.x.
 
 - [n8n community nodes documentation](https://docs.n8n.io/integrations/community-nodes/)
 - [IndustryLens developer docs](https://industry-lens.com/developers)
-- [IndustryLens MCP connect / keys](https://connect.industry-lens.com/keys)
+- [IndustryLens API keys](https://connect.industry-lens.com/keys)
 
 ## Example workflows
 
