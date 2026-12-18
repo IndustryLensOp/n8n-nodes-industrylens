@@ -1,65 +1,65 @@
 {
-	"name": "n8n-nodes-industrylens",
-	"version": "0.2.0",
-	"description": "n8n community node for IndustryLens competitive intelligence — a trigger plus a resource-based action node (competitors, moves, pricing, markets, reports, comparisons, battlecards, recommendations, facts/evidence and more) over the IndustryLens MCP server.",
-	"license": "MIT",
-	"homepage": "https://industry-lens.com",
-	"keywords": [
-		"n8n-community-node-package",
-		"industrylens",
-		"competitive-intelligence"
-	],
-	"author": {
-		"name": "IndustryLens",
-		"email": "naveed@cheetahconversions.com"
-	},
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/IndustryLensOp/n8n-nodes-industrylens.git"
-	},
-	"main": "index.js",
-	"scripts": {
-		"build": "tsc && gulp build:icons",
-		"dev": "tsc --watch",
-		"format": "prettier nodes credentials --write",
-		"lint": "eslint nodes credentials package.json",
-		"lintfix": "eslint nodes credentials package.json --fix",
-		"test": "jest",
-		"prepublishOnly": "npm run build && npm run lint && npm run test"
-	},
-	"files": [
-		"dist"
-	],
-	"n8n": {
-		"n8nNodesApiVersion": 1,
-		"credentials": [
-			"dist/credentials/IndustryLensApi.credentials.js"
-		],
-		"nodes": [
-			"dist/nodes/IndustryLens/IndustryLens.node.js",
-			"dist/nodes/IndustryLensTrigger/IndustryLensTrigger.node.js"
-		]
-	},
-	"devDependencies": {
-		"@types/jest": "^29.5.0",
-		"@typescript-eslint/parser": "^7.0.0",
-		"eslint": "^8.57.0",
-		"eslint-plugin-n8n-nodes-base": "^1.16.1",
-		"gulp": "^4.0.2",
-		"jest": "^29.7.0",
-		"n8n-workflow": "^1.60.0",
-		"prettier": "^3.3.0",
-		"ts-jest": "^29.1.0",
-		"typescript": "^5.5.0"
-	},
-	"peerDependencies": {
-		"n8n-workflow": "*"
-	},
-	"jest": {
-		"preset": "ts-jest",
-		"testEnvironment": "node",
-		"testMatch": [
-			"<rootDir>/test/**/*.test.ts"
-		]
-	}
+  "name": "n8n-nodes-industrylens",
+  "version": "0.2.0",
+  "description": "n8n community node for IndustryLens competitive intelligence \u2014 a trigger plus a resource-based action node (competitors, moves, pricing, markets, reports, comparisons, battlecards, recommendations, facts/evidence and more) over the IndustryLens MCP server.",
+  "license": "MIT",
+  "homepage": "https://industry-lens.com",
+  "keywords": [
+    "n8n-community-node-package",
+    "industrylens",
+    "competitive-intelligence"
+  ],
+  "author": {
+    "name": "IndustryLens",
+    "email": "naveed@cheetahconversions.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IndustryLensOp/n8n-nodes-industrylens.git"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "test": "jest",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/IndustryLensApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/IndustryLens/IndustryLens.node.js",
+      "dist/nodes/IndustryLensTrigger/IndustryLensTrigger.node.js"
+    ],
+    "strict": true
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.0",
+    "eslint": "9.32.0",
+    "jest": "^29.7.0",
+    "n8n-workflow": "^1.60.0",
+    "prettier": "^3.3.0",
+    "ts-jest": "^29.1.0",
+    "typescript": "^5.5.0",
+    "@n8n/node-cli": "^1.6.5",
+    "release-it": "^21.1.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/**/*.test.ts"
+    ]
+  }
 }
