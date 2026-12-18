@@ -15,7 +15,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/industrylens/n8n-nodes-industrylens.git"
+		"url": "https://github.com/IndustryLensOp/n8n-nodes-industrylens.git"
 	},
 	"main": "index.js",
 	"scripts": {
