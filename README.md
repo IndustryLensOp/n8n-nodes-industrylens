@@ -1,14 +1,25 @@
 # n8n-nodes-industrylens
 
-This is an n8n community node for [IndustryLens](https://industry-lens.com),
-live B2B competitive intelligence (competitor moves, pricing changes, market
-landscape, published reports and head-to-head comparisons).
+This is an n8n community node package for [IndustryLens](https://industry-lens.com),
+live B2B competitive intelligence (competitor moves, pricing changes, battlecards,
+recommendations, market signals, published reports and head-to-head comparisons).
 
-It implements the 12 public-tier operations exposed by the IndustryLens MCP
-server as plain n8n node operations, so a workflow can call them like any
-other API node — no MCP client plumbing required. See
-`docs/API_SURFACE.md` for exactly which endpoints and tools this is built on,
-with file:line references into the `industrylens-mcp` server source.
+It wraps the IndustryLens MCP server (`https://api.industry-lens.com/mcp` — IndustryLens
+has no separate REST API) as two ordinary n8n nodes, so a workflow never has to speak
+MCP/JSON-RPC directly:
+
+- **IndustryLens** (action node) — a resource-based node covering every tool the
+  account's MCP key is entitled to: public-tier facts (competitors, moves, pricing,
+  markets, reports, comparisons) plus, for account-tier keys, battlecards,
+  recommendations, facts/evidence, call prep, customer accounts, and a natural-language
+  "Ask IndustryLens" operation. An **Advanced / Call Tool** operation exposes the full
+  MCP tool catalog (fetched live via `tools/list`) for anything without a dedicated
+  operation yet.
+- **IndustryLens Trigger** (polling trigger) — starts a workflow on new competitor
+  moves, pricing changes, recommendations, battlecard updates or facts.
+
+Both nodes are `usableAsTool`, so an AI Agent node can call the IndustryLens action
+node directly as a tool.
 
 [n8n](https://n8n.io/) is a [fair-code licensed](https://docs.n8n.io/reference/license/)
 workflow automation platform.
@@ -39,20 +50,52 @@ if you run n8n via Docker.
 
 Create an **IndustryLens API** credential with your API key, minted at
 [connect.industry-lens.com/keys](https://connect.industry-lens.com/keys). The
-node sends it as `Authorization: Bearer <key>` on every call. Free-tier and
-paid-tier keys both work for every operation this node implements.
+node sends it as `Authorization: Bearer <key>` on every call. Public-tier keys
+work for the public resources below; account-tier keys unlock the rest
+(Battlecard, Recommendation, Fact/Evidence, Call Prep, My Account, Ask).
+The credential's built-in test calls `list_markets` so **Test Connection**
+is a real, free live check.
 
 ## Operations
 
-- **Get Competitive Profile** — profile + recent strategic moves + linked reports for a domain or name.
-- **Find Competitors** — who competes with a given company.
-- **List Competitor Moves** — recent tracked moves for one competitor.
-- **Get Competitor Moves Diff** — what changed for a competitor between windows.
-- **Get Pricing Changes** — tracked pricing changes, optionally filtered by competitor.
-- **List Markets** / **Get Market Landscape** — tracked market slugs and their category map.
-- **List Reports** / **Get Report** — browse and read published reports.
-- **List Comparisons** / **Get Comparison** — browse and read competitor-vs-competitor comparisons.
-- **Subscribe to Newsletter** — sign an email up for weekly IndustryLens briefings.
+### IndustryLens (action node)
+
+| Resource | Operations |
+| --- | --- |
+| Competitor | Find, Get Likely Competitors, Get Profile, Get Relationships, Get Tracking Coverage, List Analyst Placements, List Tracked (account) |
+| Move | List, Get Diff, List AI/Agentic Moves, Get Coordinated Moves |
+| Pricing | Get Changes |
+| Market | List, Get Landscape, Get Visibility, Get My Market (account), Get News (account), Get Delta |
+| Report | List, Get |
+| Comparison | List, Get, Compare Competitors, Compare Capabilities, Compare Review Ratings |
+| Battlecard (account) | Get, Add Note (annotate) |
+| Call Prep (account) | Prep for Deal Call, Get Landmines |
+| Fact / Evidence (account) | List Signals, Get Evidence |
+| Recommendation (account) | Get |
+| My Account (account) | List Customer Accounts, Prep for Account Call |
+| Ask (account) | Ask IndustryLens (free-text question) |
+| Feedback & Newsletter | Subscribe to Newsletter, Send Feedback, Suggest Intel |
+| Advanced | Call Tool (any MCP tool by name — hiring, tech stack, customer voice, exec brief, social posts, campaigns, win/loss, messaging shifts, product stage trail, switching flows, self-position, adoption benchmarks, weekly catchup, and more) |
+
+Competitor and Market fields are **resource locators**: pick live from a dropdown
+(fetched from `list_competitors` / `list_markets`) or type any name/domain/slug —
+list operations also support **Return All** (auto-pagination) and a **Simplify**
+toggle that returns the flattened array instead of the raw MCP envelope.
+
+### IndustryLens Trigger (polling)
+
+| Event | Underlying tool | Notes |
+| --- | --- | --- |
+| New Competitor Move | `list_competitor_moves` | |
+| New Pricing Change | `get_pricing_changes` | supports `since` |
+| New Recommendation | `get_recommendations` | account-tier only |
+| New Battlecard Update | `list_signals` (`signal_type=battlecard_update`) | account-tier only, best-effort proxy — depends on the account tagging signals this way |
+| New Fact | `list_signals` (`signal_type=fact`) | account-tier only, best-effort proxy |
+
+Filters: Competitor, Market (where supported), Minimum Importance/Impact, Limit per Poll.
+Dedupe is id-based via `getWorkflowStaticData('node')`: the **first poll after activation
+records every current item as seen and emits nothing** (so activating the trigger never
+floods a workflow with the whole backlog) — only items that appear on a later poll fire.
 
 ## Compatibility
 
@@ -64,13 +107,23 @@ Built against n8n's community node API version 1. Tested with n8n 1.x.
 - [IndustryLens developer docs](https://industry-lens.com/developers)
 - [IndustryLens MCP connect / keys](https://connect.industry-lens.com/keys)
 
+## Example workflows
+
+See `examples/` for a ready-to-import workflow:
+
+- `trigger-score-and-slack.json` — **IndustryLens Trigger** (New Competitor Move) →
+  an **AI Agent** node that scores the move's sales urgency → a **Slack** node that
+  posts only the moves the agent scores as urgent. Import via n8n's
+  **Workflows > Import from File**; it expects `industryLensApi` and Slack/OpenAI
+  credentials to be mapped on open.
+
 ## For n8n.io integrations page
 
-IndustryLens turns live competitor moves, pricing changes, and market
-landscape data into workflow-ready facts — pull a competitive profile, diff a
-rival's recent moves, check a pricing change, or fetch a published report or
-head-to-head comparison, all from one node backed by IndustryLens's
-continuously-updated competitive intelligence.
+IndustryLens turns live competitor moves, pricing changes, battlecards and market
+signals into workflow-ready facts and events — trigger on a new competitor move or
+pricing change, pull a competitive profile or battlecard, diff a rival's recent
+moves, prep for a sales call, or ask a free-text competitive question, all backed
+by IndustryLens's continuously-updated competitive intelligence.
 
 ## License
 

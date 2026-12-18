@@ -1,0 +1,13 @@
+{
+	"node": "n8n-nodes-base.industryLensTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Sales", "Marketing"],
+	"resources": {
+		"primaryDocumentation": [
+			{
+				"url": "https://industry-lens.com/developers"
+			}
+		]
+	}
+}
