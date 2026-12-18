@@ -9,8 +9,8 @@ import type {
 	INodeTypeDescription,
 	JsonObject,
 } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
-import { callMcpTool, pruneEmpty, splitList } from './GenericFunctions';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import { API_BASE_URL, callTool, pruneEmpty, splitList } from './GenericFunctions';
 
 // ---------------------------------------------------------------------------
 // Shared field fragments
@@ -41,7 +41,7 @@ const simplifyField = (ops: string[]): INodeProperties => ({
 	type: 'boolean',
 	default: true,
 	description:
-		'Whether to return a flattened, UI-friendly result instead of the raw IndustryLens MCP payload',
+		'Whether to return a flattened, UI-friendly result instead of the raw IndustryLens API payload',
 	displayOptions: { show: { operation: ops } },
 });
 
@@ -141,10 +141,10 @@ export class IndustryLens implements INodeType {
 		version: 2,
 		subtitle: '={{$parameter["resource"] + ": " + $parameter["operation"]}}',
 		description:
-			'Query live competitive intelligence from IndustryLens — competitor moves, pricing changes, battlecards, recommendations, market signals and more, via the IndustryLens MCP server',
+			'Query live competitive intelligence from IndustryLens — competitor moves, pricing changes, battlecards, recommendations, market signals and more',
 		defaults: { name: 'IndustryLens' },
-		inputs: ['main'],
-		outputs: ['main'],
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
 		usableAsTool: true,
 		credentials: [{ name: 'industryLensApi', required: true }],
 		properties: [
@@ -831,7 +831,7 @@ export class IndustryLens implements INodeType {
 						name: 'Call Tool',
 						value: 'callTool',
 						description:
-							'Call any IndustryLens MCP tool directly by name — covers tools (hiring, tech stack, customer voice, exec brief, social/campaigns, win/loss, and more) that do not yet have a dedicated operation above',
+							'Call any IndustryLens API operation directly by name — covers tools (hiring, tech stack, customer voice, exec brief, social/campaigns, win/loss, and more) that do not yet have a dedicated operation above',
 						action: 'Call tool',
 					},
 				],
@@ -896,7 +896,7 @@ export class IndustryLens implements INodeType {
 					: true;
 				const responseJson = paginated
 					? await runPaginated(this, i, tool, args)
-					: await callMcpTool(this, tool, args, i);
+					: await callTool(this, tool, args, i);
 				const output = simplify ? simplifyOutput(responseJson) : responseJson;
 				if (Array.isArray(output)) {
 					for (const entry of output) {
@@ -913,7 +913,7 @@ export class IndustryLens implements INodeType {
 					});
 					continue;
 				}
-				throw error;
+				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });
 			}
 		}
 
@@ -930,7 +930,7 @@ async function loadCompetitorOptions(
 	filter?: string,
 ): Promise<INodePropertyOptions[]> {
 	try {
-		const result = (await callMcpTool(ctx, 'list_competitors', {})) as {
+		const result = (await callTool(ctx, 'list_competitors', {})) as {
 			competitors?: Array<{ name?: string; domain?: string }>;
 		};
 		const items = result?.competitors ?? [];
@@ -948,7 +948,7 @@ async function loadMarketOptions(
 	filter?: string,
 ): Promise<INodePropertyOptions[]> {
 	try {
-		const result = (await callMcpTool(ctx, 'list_markets', {})) as {
+		const result = (await callTool(ctx, 'list_markets', {})) as {
 			markets?: Array<{ slug?: string; name?: string }>;
 		};
 		const items = result?.markets ?? [];
@@ -965,15 +965,14 @@ async function loadToolNameOptions(ctx: ILoadOptionsFunctions): Promise<INodePro
 		ctx as unknown as IExecuteFunctions,
 		'industryLensApi',
 		{
-			method: 'POST',
-			url: 'https://api.industry-lens.com/mcp',
-			headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-			body: { jsonrpc: '2.0', id: 'list-tools', method: 'tools/list' },
+			method: 'GET',
+			url: `${API_BASE_URL}/tools`,
+			headers: { Accept: 'application/json' },
 			json: true,
 		},
-	)) as { result?: { tools?: Array<{ name: string; description?: string }> } };
+	)) as { tools?: Array<{ name: string; description?: string }> };
 
-	const tools = response?.result?.tools ?? [];
+	const tools = response?.tools ?? [];
 	return tools
 		.map((t) => ({ name: t.name, value: t.name, description: t.description }))
 		.sort((a, b) => a.name.localeCompare(b.name));
@@ -1319,7 +1318,7 @@ async function runPaginated(
 	let page = pageSize;
 	let lastResult: unknown;
 	for (let guard = 0; guard < 20; guard++) {
-		lastResult = await callMcpTool(ctx, tool, { ...args, limit: page }, itemIndex);
+		lastResult = await callTool(ctx, tool, { ...args, limit: page }, itemIndex);
 		const arr = simplifyOutput(lastResult);
 		if (!Array.isArray(arr) || arr.length < page) break;
 		page += pageSize;

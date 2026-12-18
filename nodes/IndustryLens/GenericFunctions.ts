@@ -8,27 +8,15 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError } from 'n8n-workflow';
 
-export const MCP_URL = 'https://api.industry-lens.com/mcp';
+export const API_BASE_URL = 'https://api.industry-lens.com/v1';
 export const CREDENTIAL_NAME = 'industryLensApi';
 
-/** Shape of a JSON-RPC 2.0 request body for an MCP tools/call. */
-export interface McpToolCallBody {
-	jsonrpc: '2.0';
-	id: string;
-	method: 'tools/call';
-	params: { name: string; arguments: IDataObject };
+/** REST URL for one IndustryLens operation (POST, JSON body = its arguments). */
+export function toolUrl(tool: string): string {
+	return `${API_BASE_URL}/tools/${encodeURIComponent(tool)}`;
 }
 
-export function buildToolCallBody(tool: string, args: IDataObject, id: string): McpToolCallBody {
-	return {
-		jsonrpc: '2.0',
-		id,
-		method: 'tools/call',
-		params: { name: tool, arguments: args },
-	};
-}
-
-/** Drops empty-string / null / undefined values so optional MCP params are omitted, not sent blank. */
+/** Drops empty-string / null / undefined values so optional API params are omitted, not sent blank. */
 export function pruneEmpty(obj: IDataObject): IDataObject {
 	const out: IDataObject = {};
 	for (const [key, value] of Object.entries(obj)) {
@@ -48,64 +36,7 @@ export function splitList(value: string | undefined | null): string[] {
 		.filter((v) => v.length > 0);
 }
 
-export interface McpRpcErrorShape {
-	error?: { code?: number; message?: string };
-}
-
-export class McpResultError extends Error {
-	constructor(
-		message: string,
-		public readonly rpcError?: { code?: number; message?: string },
-	) {
-		super(message);
-		this.name = 'McpResultError';
-	}
-}
-
-/**
- * Parses the raw JSON-RPC HTTP response body returned by the IndustryLens MCP
- * endpoint into the tool's actual JSON payload. MCP wraps every tool result
- * in `result.content[]` text blocks (or sets a top-level `error`); callers of
- * this function never see that envelope.
- *
- * Pure function — no HTTP, no n8n context — so it is unit-testable directly.
- */
-export function parseMcpResponse(response: unknown): unknown {
-	if (response && typeof response === 'object' && 'error' in (response as object)) {
-		const rpcError = (response as McpRpcErrorShape).error;
-		throw new McpResultError(rpcError?.message ?? 'IndustryLens MCP call failed', rpcError);
-	}
-
-	const result = (response as { result?: { content?: Array<{ type: string; text?: string }>; isError?: boolean } })
-		.result;
-
-	const textBlock = result?.content?.find((c) => c.type === 'text');
-
-	if (!textBlock?.text) {
-		return result ?? response;
-	}
-
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(textBlock.text);
-	} catch {
-		parsed = { text: textBlock.text };
-	}
-
-	// Tool-level errors (plan/tier gates, bad args) come back as a normal
-	// tools/call result with isError: true rather than a JSON-RPC error.
-	if (result?.isError) {
-		const message =
-			parsed && typeof parsed === 'object' && 'text' in (parsed as object)
-				? ((parsed as { text?: string }).text as string)
-				: textBlock.text;
-		throw new McpResultError(message);
-	}
-
-	return parsed;
-}
-
-/** Maps an McpResultError / HTTP failure to a clear, user-facing reason without n8n's generic wrapper text. */
+/** Maps an API failure to a clear, user-facing reason without n8n's generic wrapper text. */
 export function describeFailure(message: string | undefined, httpStatus: number | undefined): string {
 	const text = message ?? '';
 	if (httpStatus === 401 || /\b401\b/.test(text) || /invalid.*key|unauthorized/i.test(text)) {
@@ -122,17 +53,51 @@ export function describeFailure(message: string | undefined, httpStatus: number 
 	if (httpStatus === 429 || /rate.?limit/i.test(text)) {
 		return `IndustryLens rate-limited this request (429): ${text}. Slow down polling/trigger frequency or batch size.`;
 	}
-	return text || 'IndustryLens MCP call failed';
+	return text || 'IndustryLens API call failed';
+}
+
+/** Response body of POST /v1/tools/:name. */
+export interface ToolResponse {
+	tool?: string;
+	data?: unknown;
+	text?: string;
+	error?: string;
+}
+
+/**
+ * Returns the operation's JSON payload from a POST /v1/tools/:name response:
+ * `data` when the API returned structured JSON, else the plain-text answer.
+ *
+ * Pure function — no HTTP, no n8n context — so it is unit-testable directly.
+ */
+export function parseToolResponse(response: unknown): unknown {
+	const body = (response ?? {}) as ToolResponse;
+	if (body.data !== undefined && body.data !== null) return body.data;
+	if (typeof body.text === 'string' && body.text.length > 0) return { text: body.text };
+	return response;
+}
+
+/** Pulls the API's `{ error }` message out of an n8n HTTP error, if it has one. */
+export function apiErrorMessage(error: unknown): string | undefined {
+	const e = error as {
+		message?: string;
+		description?: string;
+		response?: { body?: ToolResponse; data?: ToolResponse };
+		cause?: { response?: { body?: ToolResponse; data?: ToolResponse } };
+	};
+	const body = e.response?.body ?? e.response?.data ?? e.cause?.response?.body ?? e.cause?.response?.data;
+	if (body && typeof body === 'object' && typeof body.error === 'string') return body.error;
+	return e.description || e.message;
 }
 
 type AnyFn = IExecuteFunctions | IPollFunctions | ILoadOptionsFunctions;
 
 /**
- * Calls one IndustryLens MCP tool and returns its parsed JSON payload.
+ * Calls one IndustryLens API operation and returns its parsed JSON payload.
  * Shared by the action node (execute), the trigger (poll) and loadOptions
- * (dropdown population) so there is exactly one HTTP path to the MCP server.
+ * (dropdown population) so there is exactly one HTTP path to the API.
  */
-export async function callMcpTool(
+export async function callTool(
 	ctx: AnyFn,
 	tool: string,
 	args: IDataObject,
@@ -140,47 +105,26 @@ export async function callMcpTool(
 ): Promise<unknown> {
 	const options: IHttpRequestOptions = {
 		method: 'POST',
-		url: MCP_URL,
-		headers: {
-			'Content-Type': 'application/json',
-			Accept: 'application/json, text/event-stream',
-		},
-		body: buildToolCallBody(tool, args, `${tool}-${itemIndex}-${Date.now()}`),
+		url: toolUrl(tool),
+		headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+		body: args,
 		json: true,
 	};
 
-	let response: JsonObject;
 	try {
-		response = (await ctx.helpers.httpRequestWithAuthentication.call(
+		const response = await ctx.helpers.httpRequestWithAuthentication.call(
 			ctx as IExecuteFunctions,
 			CREDENTIAL_NAME,
 			options,
-		)) as JsonObject;
+		);
+		return parseToolResponse(response);
 	} catch (error) {
-		const httpError = error as { httpCode?: string | number; statusCode?: number; message?: string };
+		const httpError = error as { httpCode?: string | number; statusCode?: number };
 		const statusCode = Number(httpError.httpCode ?? httpError.statusCode ?? NaN);
 		const node = 'getNode' in ctx ? ctx.getNode() : undefined;
-		throw new NodeApiError(
-			node ?? ({ name: 'IndustryLens' } as never),
-			error as JsonObject,
-			{
-				itemIndex,
-				message: describeFailure(httpError.message, Number.isFinite(statusCode) ? statusCode : undefined),
-			},
-		);
-	}
-
-	try {
-		return parseMcpResponse(response);
-	} catch (error) {
-		if (error instanceof McpResultError) {
-			const node = 'getNode' in ctx ? ctx.getNode() : undefined;
-			throw new NodeApiError(
-				node ?? ({ name: 'IndustryLens' } as never),
-				response,
-				{ itemIndex, message: describeFailure(error.message, undefined) },
-			);
-		}
-		throw error;
+		throw new NodeApiError(node ?? ({ name: 'IndustryLens' } as never), error as JsonObject, {
+			itemIndex,
+			message: describeFailure(apiErrorMessage(error), Number.isFinite(statusCode) ? statusCode : undefined),
+		});
 	}
 }

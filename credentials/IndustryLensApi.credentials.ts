@@ -23,7 +23,7 @@ export class IndustryLensApi implements ICredentialType {
 			default: '',
 			required: true,
 			description:
-				'Mint or revoke keys at connect.industry-lens.com/keys. Sent as "Authorization: Bearer <key>" on every MCP call.',
+				'Mint or revoke keys at connect.industry-lens.com/keys. Sent as "Authorization: Bearer <key>" on every API call.',
 		},
 	];
 
@@ -38,22 +38,9 @@ export class IndustryLensApi implements ICredentialType {
 
 	test: ICredentialTestRequest = {
 		request: {
-			baseURL: 'https://api.industry-lens.com',
-			url: '/mcp',
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				Accept: 'application/json, text/event-stream',
-			},
-			body: {
-				jsonrpc: '2.0',
-				id: 'credential-test',
-				method: 'tools/call',
-				params: {
-					name: 'list_markets',
-					arguments: {},
-				},
-			},
+			baseURL: 'https://api.industry-lens.com/v1',
+			url: '/tools',
+			method: 'GET',
 		},
 	};
 }

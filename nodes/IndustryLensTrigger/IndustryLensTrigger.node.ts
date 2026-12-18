@@ -5,7 +5,8 @@ import type {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { callMcpTool, pruneEmpty } from '../IndustryLens/GenericFunctions';
+import { NodeConnectionTypes } from 'n8n-workflow';
+import { callTool, pruneEmpty } from '../IndustryLens/GenericFunctions';
 import { dedupeItems, type DedupeState } from './Dedupe';
 
 type EventType =
@@ -47,7 +48,7 @@ const EVENT_SPECS: Record<EventType, EventSpec> = {
 	newBattlecardUpdate: {
 		// No dedicated "battlecard updated" feed tool exists; list_signals filtered
 		// to this signal_type is the closest account-tier proxy. Only fires if the
-		// account's MCP tier actually tags signals this way.
+		// account's tier actually tags signals this way.
 		tool: 'list_signals',
 		arrayPath: 'signals',
 		idFields: ['id', 'signal_id'],
@@ -118,7 +119,7 @@ export class IndustryLensTrigger implements INodeType {
 		defaults: { name: 'IndustryLens Trigger' },
 		polling: true,
 		inputs: [],
-		outputs: ['main'],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'industryLensApi', required: true }],
 		properties: [
 			{
@@ -215,16 +216,10 @@ export class IndustryLensTrigger implements INodeType {
 			if (lastPollMs) args.since = new Date(lastPollMs).toISOString();
 		}
 
-		let payload: unknown;
-		try {
-			payload = await callMcpTool(this, spec.tool, args);
-		} catch (error) {
-			// An account-tier-only event against a public-tier key fails with
-			// 402/403 (surfaced by GenericFunctions as a clear NodeApiError
-			// message) — re-throw so the workflow's error workflow/UI sees it,
-			// rather than silently polling forever with no events.
-			throw error;
-		}
+		// An account-tier-only event against a public-tier key fails with 402/403,
+		// surfaced by callTool as a clear NodeApiError, so the workflow's error
+		// workflow/UI sees it rather than silently polling forever with no events.
+		const payload = await callTool(this, spec.tool, args);
 
 		const items = resolveArrayPath(payload, spec.arrayPath);
 		const idField = pickIdField(items, spec.idFields);

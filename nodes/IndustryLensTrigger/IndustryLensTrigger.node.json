@@ -1,8 +1,8 @@
 {
-	"node": "n8n-nodes-base.industryLensTrigger",
+	"node": "n8n-nodes-industrylens.industryLensTrigger",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
-	"categories": ["Sales", "Marketing"],
+	"categories": ["Sales", "Marketing & Content"],
 	"resources": {
 		"primaryDocumentation": [
 			{
