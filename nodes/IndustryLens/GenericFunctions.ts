@@ -118,10 +118,15 @@ export async function callTool(
 	const options: IHttpRequestOptions = {
 		method: 'POST',
 		url: toolUrl(tool),
-		headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-		body: args,
+		headers: { Accept: 'application/json' },
 		json: true,
 	};
+	// n8n strips an empty body but keeps the Content-Type header, and the API
+	// rejects that pair with a 400. With no arguments, send neither.
+	if (Object.keys(args).length > 0) {
+		options.headers = { ...options.headers, 'Content-Type': 'application/json' };
+		options.body = args;
+	}
 
 	try {
 		const response = await ctx.helpers.httpRequestWithAuthentication.call(

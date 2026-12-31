@@ -17,37 +17,38 @@ import { flattenRecommendations } from '../IndustryLensTrigger/Events';
 // Shared field fragments
 // ---------------------------------------------------------------------------
 
-const limitField = (ops: string[]): INodeProperties => ({
+const limitField = (resource: string, ops: string[]): INodeProperties => ({
 	displayName: 'Limit',
 	name: 'limit',
 	type: 'number',
 	default: 50,
 	typeOptions: { minValue: 1 },
 	description: 'Max number of results to return',
-	displayOptions: { show: { operation: ops } },
+	displayOptions: { show: { resource: [resource], operation: ops } },
 });
 
-const returnAllField = (ops: string[]): INodeProperties => ({
+const returnAllField = (resource: string, ops: string[]): INodeProperties => ({
 	displayName: 'Return All',
 	name: 'returnAll',
 	type: 'boolean',
 	default: false,
 	description: 'Whether to return all results or only up to a given limit',
-	displayOptions: { show: { operation: ops } },
+	displayOptions: { show: { resource: [resource], operation: ops } },
 });
 
-const simplifyField = (ops: string[]): INodeProperties => ({
+const simplifyField = (resource: string, ops: string[]): INodeProperties => ({
 	displayName: 'Simplify',
 	name: 'simplify',
 	type: 'boolean',
 	default: true,
 	description:
 		'Whether to return a flattened, UI-friendly result instead of the raw IndustryLens API payload',
-	displayOptions: { show: { operation: ops } },
+	displayOptions: { show: { resource: [resource], operation: ops } },
 });
 
 /** Resource-locator style competitor field: pick a tracked rival from a live list, or type any name/domain. */
 const competitorField = (
+	resource: string,
 	ops: string[],
 	required = false,
 	description = 'Competitor name or domain. Works for any company IndustryLens tracks, tracked by you or not.',
@@ -73,10 +74,10 @@ const competitorField = (
 			validation: [],
 		},
 	],
-	displayOptions: { show: { operation: ops } },
+	displayOptions: { show: { resource: [resource], operation: ops } },
 });
 
-const marketField = (ops: string[], required = true): INodeProperties => ({
+const marketField = (resource: string, ops: string[], required = true): INodeProperties => ({
 	displayName: 'Market',
 	name: 'market',
 	type: 'resourceLocator',
@@ -97,7 +98,7 @@ const marketField = (ops: string[], required = true): INodeProperties => ({
 			placeholder: 'sales-intelligence',
 		},
 	],
-	displayOptions: { show: { operation: ops } },
+	displayOptions: { show: { resource: [resource], operation: ops } },
 });
 
 function competitorValue(ctx: IExecuteFunctions, i: number, name = 'competitor'): string {
@@ -211,8 +212,9 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			competitorField(['find'], false, 'Company to find competitors for'),
+			competitorField('competitor', ['find'], false, 'Company to find competitors for'),
 			competitorField(
+				'competitor',
 				['getProfile', 'getRelationships', 'getCoverage', 'getAnalystPlacements'],
 				true,
 			),
@@ -236,23 +238,36 @@ export class IndustryLens implements INodeType {
 			{
 				displayName: 'Relation Type',
 				name: 'relationType',
-				type: 'string',
+				type: 'options',
 				default: '',
-				placeholder: 'partnership',
+				options: [
+					{ name: 'Any', value: '' },
+					{ name: 'Competes With', value: 'competes_with' },
+					{ name: 'Context', value: 'context' },
+					{ name: 'Has Customer', value: 'has_customer' },
+					{ name: 'Integrates With', value: 'integrates_with' },
+					{ name: 'Owned By', value: 'owned_by' },
+					{ name: 'Partners With', value: 'partners_with' },
+				],
 				displayOptions: { show: { resource: ['competitor'], operation: ['getRelationships'] } },
 			},
 			{
-				displayName: 'Minimum Confidence',
+				displayName: 'Confidence',
 				name: 'confidence',
-				type: 'number',
-				default: 0,
-				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 2 },
-				description: 'Only return relationships at or above this confidence (0-1)',
+				type: 'options',
+				default: 'confirmed',
+				options: [
+					{ name: 'All', value: 'all' },
+					{ name: 'Confirmed', value: 'confirmed' },
+					{ name: 'Possible', value: 'possible' },
+					{ name: 'Unrated', value: 'unrated' },
+				],
+				description: 'How well-evidenced a relationship must be. Unrated means evidence exists but has not been rated yet.',
 				displayOptions: { show: { resource: ['competitor'], operation: ['getRelationships'] } },
 			},
-			returnAllField(['find', 'getLikely', 'getRelationships']),
-			limitField(['find', 'getLikely', 'getRelationships']),
-			simplifyField(['find', 'getProfile', 'listTracked']),
+			returnAllField('competitor', ['find', 'getLikely', 'getRelationships']),
+			limitField('competitor', ['find', 'getLikely', 'getRelationships']),
+			simplifyField('competitor', ['find', 'getProfile', 'listTracked']),
 
 			// --- Move -------------------------------------------------------------
 			{
@@ -289,8 +304,8 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			competitorField(['list'], true),
-			competitorField(['getDiff', 'listAi'], false),
+			competitorField('move', ['list'], true),
+			competitorField('move', ['getDiff', 'listAi'], false),
 			{
 				displayName: 'Since',
 				name: 'since',
@@ -299,9 +314,9 @@ export class IndustryLens implements INodeType {
 				description: 'Only moves/changes on or after this date',
 				displayOptions: { show: { resource: ['move'], operation: ['getDiff', 'listAi'] } },
 			},
-			returnAllField(['list', 'getDiff', 'listAi', 'getCoordinated']),
-			limitField(['list', 'getDiff', 'listAi', 'getCoordinated']),
-			simplifyField(['list', 'getDiff', 'listAi', 'getCoordinated']),
+			returnAllField('move', ['list', 'getDiff', 'listAi', 'getCoordinated']),
+			limitField('move', ['list', 'getDiff', 'listAi', 'getCoordinated']),
+			simplifyField('move', ['list', 'getDiff', 'listAi', 'getCoordinated']),
 
 			// --- Pricing ------------------------------------------------------------
 			{
@@ -320,7 +335,7 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			competitorField(['getChanges'], false, 'Restrict to this competitor only'),
+			competitorField('pricing', ['getChanges'], false, 'Restrict to this competitor only'),
 			{
 				displayName: 'Since',
 				name: 'since',
@@ -328,9 +343,9 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['pricing'], operation: ['getChanges'] } },
 			},
-			returnAllField(['getChanges']),
-			limitField(['getChanges']),
-			simplifyField(['getChanges']),
+			returnAllField('pricing', ['getChanges']),
+			limitField('pricing', ['getChanges']),
+			simplifyField('pricing', ['getChanges']),
 
 			// --- Market -------------------------------------------------------------
 			{
@@ -379,8 +394,8 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			marketField(['getLandscape'], true),
-			competitorField(['getVisibility'], false),
+			marketField('market', ['getLandscape'], true),
+			competitorField('market', ['getVisibility'], false),
 			{
 				displayName: 'Since',
 				name: 'since',
@@ -397,7 +412,7 @@ export class IndustryLens implements INodeType {
 				typeOptions: { minValue: 1, maxValue: 26 },
 				displayOptions: { show: { resource: ['market'], operation: ['getNews'] } },
 			},
-			simplifyField(['getLandscape', 'getMine', 'getNews', 'getDelta', 'list']),
+			simplifyField('market', ['getLandscape', 'getMine', 'getNews', 'getDelta', 'list']),
 
 			// --- Report ---------------------------------------------------------
 			{
@@ -444,8 +459,8 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['report'], operation: ['list'] } },
 			},
-			returnAllField(['list']),
-			limitField(['list']),
+			returnAllField('report', ['list']),
+			limitField('report', ['list']),
 
 			// --- Comparison -------------------------------------------------------
 			{
@@ -496,7 +511,7 @@ export class IndustryLens implements INodeType {
 				required: true,
 				displayOptions: { show: { resource: ['comparison'], operation: ['get'] } },
 			},
-			competitorField(['list'], false),
+			competitorField('comparison', ['list', 'compareCapabilities'], false),
 			{
 				displayName: 'Competitor A',
 				name: 'competitorA',
@@ -520,7 +535,7 @@ export class IndustryLens implements INodeType {
 				default: '',
 				description: 'Use instead of A/B for a 3+ way comparison',
 				displayOptions: {
-					show: { resource: ['comparison'], operation: ['compareCompetitors', 'compareCapabilities'] },
+					show: { resource: ['comparison'], operation: ['compareCompetitors'] },
 				},
 			},
 			{
@@ -530,8 +545,8 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['comparison'], operation: ['compareCapabilities'] } },
 			},
-			returnAllField(['list']),
-			limitField(['list']),
+			returnAllField('comparison', ['list']),
+			limitField('comparison', ['list']),
 
 			// --- Battlecard (account tier) -----------------------------------------
 			{
@@ -556,15 +571,38 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			competitorField(['get', 'annotate'], true),
+			competitorField('battlecard', ['get', 'annotate'], true),
 			{
 				displayName: 'Section',
 				name: 'section',
-				type: 'string',
-				default: '',
-				placeholder: 'objection_handling',
-				displayOptions: { show: { resource: ['battlecard'], operation: ['annotate'] } },
+				type: 'options',
+				default: 'quick_summary',
 				required: true,
+				options: [
+					{ name: 'Advertising Activity', value: 'advertising_activity' },
+					{ name: 'AI Agentic', value: 'ai_agentic' },
+					{ name: 'Competitive Landscape', value: 'competitive_landscape' },
+					{ name: 'Content Social Strategy', value: 'content_social_strategy' },
+					{ name: 'Customer Sentiment', value: 'customer_sentiment' },
+					{ name: 'Customers Proof', value: 'customers_proof' },
+					{ name: 'Go to Market', value: 'go_to_market' },
+					{ name: 'Hiring Signals', value: 'hiring_signals' },
+					{ name: 'Implementation', value: 'implementation' },
+					{ name: 'Key Themes', value: 'key_themes' },
+					{ name: 'Landmines', value: 'landmines' },
+					{ name: 'Messaging Positioning', value: 'messaging_positioning' },
+					{ name: 'Monitoring Priorities', value: 'monitoring_priorities' },
+					{ name: 'Pricing Packaging', value: 'pricing_packaging' },
+					{ name: 'Primary Threat', value: 'primary_threat' },
+					{ name: 'Product Strategy', value: 'product_strategy' },
+					{ name: 'Quick Summary', value: 'quick_summary' },
+					{ name: 'Sales Talk Track', value: 'sales_talk_track' },
+					{ name: 'Snapshot', value: 'snapshot' },
+					{ name: 'Strengths Weaknesses', value: 'strengths_weaknesses' },
+					{ name: 'Trending in Market', value: 'trending_in_market' },
+					{ name: 'Win Loss Themes', value: 'win_loss_themes' },
+				],
+				displayOptions: { show: { resource: ['battlecard'], operation: ['annotate'] } },
 			},
 			{
 				displayName: 'Note',
@@ -582,7 +620,7 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['battlecard'], operation: ['annotate'] } },
 			},
-			simplifyField(['get']),
+			simplifyField('battlecard', ['get']),
 
 			// --- Call Prep (account tier) -------------------------------------------
 			{
@@ -607,7 +645,7 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			competitorField(['prep', 'landmines'], true),
+			competitorField('callPrep', ['prep', 'landmines'], true),
 			{
 				displayName: 'Deal Context',
 				name: 'dealContext',
@@ -654,7 +692,7 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['fact'], operation: ['getEvidence'] } },
 			},
-			competitorField(['listSignals'], false),
+			competitorField('fact', ['listSignals'], false),
 			{
 				displayName: 'Since',
 				name: 'since',
@@ -662,9 +700,9 @@ export class IndustryLens implements INodeType {
 				default: '',
 				displayOptions: { show: { resource: ['fact'], operation: ['listSignals'] } },
 			},
-			returnAllField(['listSignals']),
-			limitField(['listSignals']),
-			simplifyField(['listSignals']),
+			returnAllField('fact', ['listSignals']),
+			limitField('fact', ['listSignals']),
+			simplifyField('fact', ['listSignals']),
 
 			// --- Recommendation (account tier) --------------------------------------
 			{
@@ -683,8 +721,8 @@ export class IndustryLens implements INodeType {
 					},
 				],
 			},
-			limitField(['get']),
-			simplifyField(['get']),
+			limitField('recommendation', ['get']),
+			simplifyField('recommendation', ['get']),
 
 			// --- My Account (account tier) ------------------------------------------
 			{
@@ -744,7 +782,7 @@ export class IndustryLens implements INodeType {
 				placeholder: 'Has Apollo changed pricing in the last month?',
 				displayOptions: { show: { resource: ['ask'], operation: ['ask'] } },
 			},
-			competitorField(['ask'], false, 'Optional: scope the question to one competitor'),
+			competitorField('ask', ['ask'], false, 'Optional: scope the question to one competitor'),
 
 			// --- Feedback & Newsletter ------------------------------------------------
 			{
@@ -802,7 +840,7 @@ export class IndustryLens implements INodeType {
 				required: true,
 				displayOptions: { show: { resource: ['feedback'], operation: ['suggest'] } },
 			},
-			competitorField(['suggest'], true),
+			competitorField('feedback', ['suggest'], true),
 			{
 				displayName: 'Detail',
 				name: 'detail',
@@ -1097,7 +1135,7 @@ function buildToolCall(
 				args: pruneEmpty({
 					competitor: competitorValue(ctx, i),
 					relation_type: g('relationType') as string,
-					confidence: g('confidence') as number,
+					confidence: g('confidence') as string,
 					limit: limit(),
 				}),
 				paginated: returnAll(),
@@ -1201,7 +1239,7 @@ function buildToolCall(
 			return {
 				tool: 'compare_capabilities',
 				args: pruneEmpty({
-					competitors: splitList(g('competitors') as string),
+					competitor: competitorValue(ctx, i),
 					category: g('category') as string,
 				}),
 				paginated: false,
