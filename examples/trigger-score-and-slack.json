@@ -22,7 +22,7 @@
 		{
 			"parameters": {
 				"promptType": "define",
-				"text": "=A competitor move was just tracked:\n\nCompetitor: {{$json.competitor}}\nHeadline: {{$json.headline}}\nDetail: {{$json.detail}}\nDate: {{$json.date}}\n\nScore how urgent this is for our sales team to know about RIGHT NOW, from 1 (ignore) to 5 (alert immediately — e.g. a major pricing or packaging change, a funding round, an outage, or a head-to-head feature parity loss). Reply with ONLY a JSON object: {\"score\": <1-5>, \"reason\": \"<one sentence>\"}.",
+				"text": "=A competitor move was just tracked:\n\nCompetitor: {{$json.competitor}}\nMove: {{$json.summary}}\nWhen: {{$json.when}}\n\nScore how urgent this is for our sales team to know about RIGHT NOW, from 1 (ignore) to 5 (alert immediately — e.g. a major pricing or packaging change, a funding round, an outage, or a head-to-head feature parity loss). Reply with ONLY a JSON object: {\"score\": <1-5>, \"reason\": \"<one sentence>\"}.",
 				"hasOutputParser": true
 			},
 			"id": "a1b2c3d4-0002-4000-8000-000000000002",
@@ -77,7 +77,7 @@
 			"parameters": {
 				"select": "channel",
 				"channelId": { "__rl": true, "mode": "name", "value": "sales-competitive-intel" },
-				"text": "=🚨 *{{$node[\"IndustryLens Trigger\"].json.competitor}}* — {{$node[\"IndustryLens Trigger\"].json.headline}}\n> {{$json.output.reason}}\n\nSource: {{$node[\"IndustryLens Trigger\"].json.source_url}}",
+				"text": "=🚨 *{{$node[\"IndustryLens Trigger\"].json.competitor}}* — {{$node[\"IndustryLens Trigger\"].json.summary}}\n> {{$json.output.reason}}\n\nSource: {{$node[\"IndustryLens Trigger\"].json.source_url}}",
 				"otherOptions": {}
 			},
 			"id": "a1b2c3d4-0007-4000-8000-000000000007",

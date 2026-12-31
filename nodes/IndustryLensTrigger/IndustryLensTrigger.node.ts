@@ -5,101 +5,77 @@ import type {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { NodeConnectionTypes } from 'n8n-workflow';
-import { callTool, pruneEmpty } from '../IndustryLens/GenericFunctions';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import { callTool, clampLimit, pruneEmpty } from '../IndustryLens/GenericFunctions';
 import { dedupeItems, type DedupeState } from './Dedupe';
+import {
+	EVENT_ID,
+	battlecardEvents,
+	chunk,
+	factEvents,
+	moveEvents,
+	pricingEvents,
+	recommendationEvents,
+	type EventType,
+	type Row,
+} from './Events';
 
-type EventType =
-	| 'newCompetitorMove'
-	| 'newPricingChange'
-	| 'newBattlecardUpdate'
-	| 'newRecommendation'
-	| 'newFact';
+/** Items can be published some days after they were found, so each poll re-reads this window. */
+const WINDOW_DAYS = 30;
+const COMPANIES_PER_CALL = 10;
+const TEST_ITEMS = 3;
 
-interface EventSpec {
-	tool: string;
-	/** property path (dot-separated) to the array of items inside the tool's JSON payload */
-	arrayPath: string;
-	/** candidate id field names, tried in order, first present wins */
-	idFields: string[];
-	/** whether the tool accepts a `since` ISO date param for incremental polling */
-	supportsSince: boolean;
-	/** extra fixed args merged in (e.g. a signal_type filter standing in for a dedicated tool) */
-	extraArgs?: IDataObject;
-	accountTierOnly: boolean;
-	note?: string;
+function windowStart(): string {
+	return new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
 }
 
-const EVENT_SPECS: Record<EventType, EventSpec> = {
-	newCompetitorMove: {
-		tool: 'list_competitor_moves',
-		arrayPath: 'moves',
-		idFields: ['id', 'move_id'],
-		supportsSince: false, // list_competitor_moves has no `since`; rely on dedupe by id only.
-		accountTierOnly: false,
-	},
-	newPricingChange: {
-		tool: 'get_pricing_changes',
-		arrayPath: 'changes',
-		idFields: ['id', 'change_id'],
-		supportsSince: true,
-		accountTierOnly: false,
-	},
-	newBattlecardUpdate: {
-		// No dedicated "battlecard updated" feed tool exists; list_signals filtered
-		// to this signal_type is the closest account-tier proxy. Only fires if the
-		// account's tier actually tags signals this way.
-		tool: 'list_signals',
-		arrayPath: 'signals',
-		idFields: ['id', 'signal_id'],
-		supportsSince: true,
-		extraArgs: { signal_type: 'battlecard_update' },
-		accountTierOnly: true,
-		note: 'Proxy via list_signals(signal_type=battlecard_update) — depends on the account tier tagging signals this way.',
-	},
-	newRecommendation: {
-		tool: 'get_recommendations',
-		arrayPath: 'recommendations',
-		idFields: ['id', 'recommendation_id'],
-		supportsSince: false,
-		accountTierOnly: true,
-	},
-	newFact: {
-		tool: 'list_signals',
-		arrayPath: 'signals',
-		idFields: ['id', 'signal_id'],
-		supportsSince: true,
-		extraArgs: { signal_type: 'fact' },
-		accountTierOnly: true,
-		note: 'Proxy via list_signals(signal_type=fact).',
-	},
-};
+async function fetchEvents(
+	ctx: IPollFunctions,
+	event: EventType,
+	competitor: string,
+	limit: number,
+): Promise<Row[]> {
+	const call = (tool: string, args: IDataObject): Promise<unknown> =>
+		callTool(ctx, tool, pruneEmpty({ ...args, limit: clampLimit(tool, limit) }));
+	const since = windowStart();
 
-function resolveArrayPath(payload: unknown, path: string): Array<Record<string, unknown>> {
-	let current: unknown = payload;
-	for (const segment of path.split('.')) {
-		if (current && typeof current === 'object') {
-			current = (current as IDataObject)[segment];
-		} else {
-			current = undefined;
-			break;
+	switch (event) {
+		case 'newCompetitorMove': {
+			if (competitor) {
+				return moveEvents(await call('get_competitor_moves_diff', { competitor, since }));
+			}
+			const tracked = (await callTool(ctx, 'list_competitors', {})) as {
+				competitors?: Array<{ competitor_name?: string; is_self?: boolean }>;
+			};
+			const names = (tracked?.competitors ?? [])
+				.filter((c) => c.competitor_name && !c.is_self)
+				.map((c) => c.competitor_name as string);
+			const events: Row[] = [];
+			for (const companies of chunk(names, COMPANIES_PER_CALL)) {
+				events.push(...moveEvents(await call('get_competitor_moves_diff', { companies, since })));
+			}
+			return events;
 		}
+		case 'newPricingChange':
+			return pricingEvents(await call('get_pricing_changes', { competitor, since }));
+		case 'newFact':
+			return factEvents(await call('list_signals', { competitor, since }));
+		case 'newRecommendation':
+			return recommendationEvents(await call('get_recommendations', {}));
+		case 'newBattlecardUpdate':
+			if (!competitor) {
+				throw new NodeOperationError(
+					ctx.getNode(),
+					'Enter a competitor: New Battlecard Update watches one battlecard at a time',
+				);
+			}
+			return battlecardEvents(await callTool(ctx, 'get_battlecard', { competitor }));
 	}
-	if (Array.isArray(current)) return current as Array<Record<string, unknown>>;
-	if (Array.isArray(payload)) return payload as Array<Record<string, unknown>>;
-	return [];
-}
-
-function pickIdField(items: Array<Record<string, unknown>>, candidates: string[]): string {
-	for (const field of candidates) {
-		if (items.some((item) => item[field] !== undefined)) return field;
-	}
-	return candidates[0];
 }
 
 function passesImportanceFilter(item: Record<string, unknown>, threshold: number): boolean {
 	if (threshold <= 0) return true;
-	const raw = item.importance ?? item.impact ?? item.impact_score ?? item.score;
+	const raw = item.importance ?? item.impact ?? item.impact_score ?? item.materiality_score ?? item.score;
 	if (raw === undefined || raw === null) return true; // never silently drop un-scored items
 	const value = typeof raw === 'number' ? raw : Number(raw);
 	if (Number.isNaN(value)) return true;
@@ -132,7 +108,7 @@ export class IndustryLensTrigger implements INodeType {
 					{
 						name: 'New Battlecard Update',
 						value: 'newBattlecardUpdate',
-						description: 'A tracked competitor\'s battlecard changed (account-tier only; best-effort proxy)',
+						description: 'A new version of one competitor\'s battlecard was published (account-tier only)',
 					},
 					{
 						name: 'New Competitor Move',
@@ -142,7 +118,7 @@ export class IndustryLensTrigger implements INodeType {
 					{
 						name: 'New Fact',
 						value: 'newFact',
-						description: 'A new raw tracked signal/fact (account-tier only; best-effort proxy)',
+						description: 'A new tracked signal about a competitor (account-tier only)',
 					},
 					{
 						name: 'New Pricing Change',
@@ -161,16 +137,8 @@ export class IndustryLensTrigger implements INodeType {
 				name: 'competitor',
 				type: 'string',
 				default: '',
-				description: 'Only emit events for this competitor (name or domain). Leave empty for all tracked competitors.',
+				description: 'Only emit events for this competitor (name or domain). Leave empty for all tracked competitors. Required for New Battlecard Update.',
 				displayOptions: { show: { event: ['newCompetitorMove', 'newPricingChange', 'newBattlecardUpdate', 'newFact'] } },
-			},
-			{
-				displayName: 'Market Filter',
-				name: 'market',
-				type: 'string',
-				default: '',
-				description: 'Only emit events about this market/category (where the underlying tool supports it)',
-				displayOptions: { show: { event: ['newFact'] } },
 			},
 			{
 				displayName: 'Minimum Importance/Impact',
@@ -195,43 +163,34 @@ export class IndustryLensTrigger implements INodeType {
 
 	async poll(this: IPollFunctions): Promise<INodeExecutionData[][] | null> {
 		const event = this.getNodeParameter('event') as EventType;
-		const spec = EVENT_SPECS[event];
 		const competitor = (this.getNodeParameter('competitor', '') as string).trim();
 		const minImportance = this.getNodeParameter('minImportance', 0) as number;
 		const limit = this.getNodeParameter('limit', 50) as number;
 
-		const staticData = this.getWorkflowStaticData('node') as { dedupe?: DedupeState };
-
-		const args: IDataObject = pruneEmpty({
-			...(spec.extraArgs ?? {}),
-			competitor: competitor || undefined,
-			limit,
-		});
-		// Incremental polling: ask the server for only what's new since the last
-		// successful poll, when the underlying tool supports `since`. Falls back
-		// to id-based dedupe alone (fetch-latest-N, drop what we've already seen)
-		// for tools without a since param.
-		if (spec.supportsSince) {
-			const lastPollMs = this.getWorkflowStaticData('node').lastPollTime as number | undefined;
-			if (lastPollMs) args.since = new Date(lastPollMs).toISOString();
-		}
-
 		// An account-tier-only event against a public-tier key fails with 402/403,
 		// surfaced by callTool as a clear NodeApiError, so the workflow's error
 		// workflow/UI sees it rather than silently polling forever with no events.
-		const payload = await callTool(this, spec.tool, args);
+		const items = await fetchEvents(this, event, competitor, limit);
+		const passes = (item: Row): boolean => passesImportanceFilter(item, minImportance);
 
-		const items = resolveArrayPath(payload, spec.arrayPath);
-		const idField = pickIdField(items, spec.idFields);
+		// "Fetch Test Event" in the editor: show real recent items, remember nothing.
+		if (this.getMode() === 'manual') {
+			const sample = items.filter(passes).slice(0, TEST_ITEMS);
+			return sample.length ? [this.helpers.returnJsonArray(sample as IDataObject[])] : null;
+		}
 
-		const { newItems, state } = dedupeItems(items, idField, staticData.dedupe);
-		staticData.dedupe = state;
-		this.getWorkflowStaticData('node').lastPollTime = Date.now();
+		// Keyed by event + competitor: changing either (or upgrading from a version
+		// with other ids) starts fresh instead of emitting the whole backlog.
+		const staticData = this.getWorkflowStaticData('node') as {
+			seen?: { key: string; state: DedupeState };
+		};
+		const key = `${event}|${competitor.toLowerCase()}`;
+		const previous = staticData.seen?.key === key ? staticData.seen.state : undefined;
+		const { newItems, state } = dedupeItems(items, EVENT_ID, previous);
+		staticData.seen = { key, state };
 
-		const filtered = newItems.filter((item) => passesImportanceFilter(item, minImportance));
-
+		const filtered = newItems.filter(passes);
 		if (filtered.length === 0) return null;
-
 		return [this.helpers.returnJsonArray(filtered as IDataObject[])];
 	}
 }

@@ -10,7 +10,8 @@ import type {
 	JsonObject,
 } from 'n8n-workflow';
 import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
-import { API_BASE_URL, callTool, pruneEmpty, splitList } from './GenericFunctions';
+import { API_BASE_URL, callTool, clampLimit, maxLimit, pruneEmpty, splitList } from './GenericFunctions';
+import { flattenRecommendations } from '../IndustryLensTrigger/Events';
 
 // ---------------------------------------------------------------------------
 // Shared field fragments
@@ -894,10 +895,11 @@ export class IndustryLens implements INodeType {
 				const simplify = hasSimplifyField(resource, operation)
 					? (this.getNodeParameter('simplify', i, true) as boolean)
 					: true;
-				const responseJson = paginated
-					? await runPaginated(this, i, tool, args)
-					: await callTool(this, tool, args, i);
-				const output = simplify ? simplifyOutput(responseJson) : responseJson;
+				// The API has no paging: "Return All" asks for the most it gives in one call.
+				if (paginated) args.limit = maxLimit(tool);
+				else if (resource !== 'advanced' && args.limit !== undefined) args.limit = clampLimit(tool, args.limit as number);
+				const responseJson = await callTool(this, tool, args, i);
+				const output = simplify ? simplifyOutput(tool, responseJson) : responseJson;
 				if (Array.isArray(output)) {
 					for (const entry of output) {
 						returnData.push({ json: entry as JsonObject, pairedItem: { item: i } });
@@ -931,11 +933,12 @@ async function loadCompetitorOptions(
 ): Promise<INodePropertyOptions[]> {
 	try {
 		const result = (await callTool(ctx, 'list_competitors', {})) as {
-			competitors?: Array<{ name?: string; domain?: string }>;
+			competitors?: Array<{ competitor_name?: string; is_self?: boolean }>;
 		};
 		const items = result?.competitors ?? [];
 		return items
-			.map((c) => ({ name: c.name ?? c.domain ?? '', value: c.domain ?? c.name ?? '' }))
+			.filter((c) => !c.is_self)
+			.map((c) => ({ name: c.competitor_name ?? '', value: c.competitor_name ?? '' }))
 			.filter((o) => o.value && (!filter || o.name.toLowerCase().includes(filter.toLowerCase())));
 	} catch {
 		// Public-tier keys cannot list tracked competitors; fall back to manual entry only.
@@ -1007,23 +1010,32 @@ const LIST_ARRAY_KEYS: Record<string, string> = {
 	get_competitor_moves_diff: 'moves',
 	list_ai_moves: 'moves',
 	get_coordinated_moves: 'moves',
-	get_pricing_changes: 'changes',
+	get_pricing_changes: 'pricing_changes',
+	get_market_news: 'moves',
 	list_markets: 'markets',
-	list_reports: 'reports',
-	list_comparisons: 'comparisons',
+	list_reports: 'items',
+	list_comparisons: 'items',
 	list_signals: 'signals',
-	get_recommendations: 'recommendations',
 };
 
-function simplifyOutput(payload: unknown): unknown {
-	if (Array.isArray(payload)) return payload;
-	if (payload && typeof payload === 'object') {
-		for (const key of Object.values(LIST_ARRAY_KEYS)) {
-			const value = (payload as IDataObject)[key];
-			if (Array.isArray(value)) return value;
-		}
+function simplifyOutput(tool: string, payload: unknown): unknown {
+	if (tool === 'get_recommendations') {
+		const recommendations = flattenRecommendations(payload);
+		return recommendations.length ? recommendations : payload;
 	}
-	return payload;
+	const key = LIST_ARRAY_KEYS[tool];
+	const value = key && payload && typeof payload === 'object' ? (payload as IDataObject)[key] : undefined;
+	return Array.isArray(value) ? value : payload;
+}
+
+/** Companies are looked up by `domain` or by `name`, never by one in the other's field. */
+function companyArgs(value: string): IDataObject {
+	return value.includes('.') && !/\s/.test(value) ? { domain: value } : { name: value };
+}
+
+/** The API takes calendar dates; n8n's date picker returns a full timestamp. */
+function isoDate(value: unknown): string {
+	return String(value ?? '').slice(0, 10);
 }
 
 function buildToolCall(
@@ -1052,13 +1064,13 @@ function buildToolCall(
 		case 'competitor:find':
 			return {
 				tool: 'find_competitors',
-				args: pruneEmpty({ name: competitorValue(ctx, i), limit: limit() }),
+				args: pruneEmpty({ ...companyArgs(competitorValue(ctx, i)), limit: limit() }),
 				paginated: returnAll(),
 			};
 		case 'competitor:getProfile':
 			return {
 				tool: 'get_competitive_profile',
-				args: pruneEmpty({ domain: competitorValue(ctx, i) }),
+				args: pruneEmpty(companyArgs(competitorValue(ctx, i))),
 				paginated: false,
 			};
 		case 'competitor:listTracked':
@@ -1108,7 +1120,7 @@ function buildToolCall(
 				tool: 'get_competitor_moves_diff',
 				args: pruneEmpty({
 					competitor: competitorValue(ctx, i),
-					since: g('since') as string,
+					since: isoDate(g('since')),
 					limit: limit(),
 				}),
 				paginated: returnAll(),
@@ -1118,7 +1130,7 @@ function buildToolCall(
 				tool: 'list_ai_moves',
 				args: pruneEmpty({
 					competitor: competitorValue(ctx, i),
-					since: g('since') as string,
+					since: isoDate(g('since')),
 					limit: limit(),
 				}),
 				paginated: returnAll(),
@@ -1131,7 +1143,7 @@ function buildToolCall(
 				tool: 'get_pricing_changes',
 				args: pruneEmpty({
 					competitor: competitorValue(ctx, i),
-					since: g('since') as string,
+					since: isoDate(g('since')),
 					limit: limit(),
 				}),
 				paginated: returnAll(),
@@ -1152,7 +1164,7 @@ function buildToolCall(
 		case 'market:getNews':
 			return { tool: 'get_market_news', args: pruneEmpty({ weeks: g('weeks') as number }), paginated: false };
 		case 'market:getDelta':
-			return { tool: 'get_market_delta', args: { since: g('since') as string }, paginated: false };
+			return { tool: 'get_market_delta', args: { since: isoDate(g('since')) }, paginated: false };
 
 		case 'report:list':
 			return {
@@ -1233,13 +1245,13 @@ function buildToolCall(
 				tool: 'list_signals',
 				args: pruneEmpty({
 					competitor: competitorValue(ctx, i),
-					since: g('since') as string,
+					since: isoDate(g('since')),
 					limit: limit(),
 				}),
 				paginated: returnAll(),
 			};
 		case 'fact:getEvidence':
-			return { tool: 'get_evidence', args: pruneEmpty({ insight_id: g('insightId') as string }), paginated: false };
+			return { tool: 'get_evidence', args: { insight_id: Number(g('insightId')) }, paginated: false };
 
 		case 'recommendation:get':
 			return { tool: 'get_recommendations', args: pruneEmpty({ limit: limit() }), paginated: false };
@@ -1299,29 +1311,4 @@ function buildToolCall(
 				itemIndex: i,
 			});
 	}
-}
-
-/**
- * Generic offset/limit pager: repeatedly calls the tool bumping `limit` by a
- * fixed page size until a page comes back short, concatenating the
- * dominant array field. IndustryLens list tools take `limit` (no cursor),
- * so "return all" raises `limit` to the next page size rather than using an
- * offset param the tools don't expose.
- */
-async function runPaginated(
-	ctx: IExecuteFunctions,
-	itemIndex: number,
-	tool: string,
-	args: IDataObject,
-): Promise<unknown> {
-	const pageSize = 100;
-	let page = pageSize;
-	let lastResult: unknown;
-	for (let guard = 0; guard < 20; guard++) {
-		lastResult = await callTool(ctx, tool, { ...args, limit: page }, itemIndex);
-		const arr = simplifyOutput(lastResult);
-		if (!Array.isArray(arr) || arr.length < page) break;
-		page += pageSize;
-	}
-	return lastResult;
 }

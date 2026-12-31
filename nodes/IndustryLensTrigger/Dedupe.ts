@@ -20,7 +20,7 @@ export interface DedupeResult {
 	state: DedupeState;
 }
 
-const DEFAULT_MAX_SEEN = 500;
+const DEFAULT_MAX_SEEN = 2000;
 
 export function getIdField(item: Record<string, unknown>, idField: string): string | undefined {
 	const value = item[idField];
