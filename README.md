@@ -32,6 +32,10 @@ for community nodes. In short, from your n8n instance:
 3. Enter `n8n-nodes-industrylens` in **Enter npm package name**.
 4. Agree to the risks of using community nodes and select **Install**.
 
+If n8n answers "not vetted for installation", your version only allows verified
+packages by default. Set `N8N_UNVERIFIED_PACKAGES_ENABLED=true` on the instance
+and restart it.
+
 n8n installs the package and makes the **IndustryLens** node available to use
 in workflows.
 
@@ -102,7 +106,7 @@ with the backlog. Items that appear on a later poll fire once.
 
 ## Compatibility
 
-Built against n8n's community node API version 1. Tested with n8n 1.x.
+Built against n8n's community node API version 1. Tested with n8n 3.7.9.
 
 ## Resources
 

@@ -6,6 +6,8 @@ import {
 	callTool,
 } from '../nodes/IndustryLens/GenericFunctions';
 
+import { IndustryLens } from '../nodes/IndustryLens/IndustryLens.node';
+
 describe('pruneEmpty', () => {
 	it('drops empty string, null, undefined and empty-array values', () => {
 		expect(
@@ -85,6 +87,15 @@ describe('callTool (mocked HTTP)', () => {
 		expect(call[2].body).toEqual({ limit: 5 });
 	});
 
+	it('sends neither a body nor a JSON content type when there are no arguments', async () => {
+		const ctx = fakeCtx({ tool: 'list_competitors', data: { ok: true }, text: '' });
+		await callTool(ctx, 'list_competitors', {}, 0);
+		const options = (ctx as { helpers: { httpRequestWithAuthentication: { call: HttpCall } } }).helpers
+			.httpRequestWithAuthentication.call.mock.calls[0][2] as unknown as Record<string, unknown>;
+		expect(options).not.toHaveProperty('body');
+		expect(options.headers).toEqual({ Accept: 'application/json' });
+	});
+
 	it('uses the API error message and explains a plan/tier block', async () => {
 		const ctx = fakeCtx(undefined, {
 			httpCode: '422',
@@ -97,5 +108,13 @@ describe('callTool (mocked HTTP)', () => {
 	it('wraps a 401 with a message about the credential', async () => {
 		const ctx = fakeCtx(undefined, { statusCode: 401, message: '401 Unauthorized' });
 		await expect(callTool(ctx, 'list_markets', {}, 0)).rejects.toThrow(/API key/i);
+	});
+});
+
+describe('IndustryLens node fields', () => {
+	it('ties every field to a resource, so actions with the same name do not share required fields', () => {
+		const fields = new IndustryLens().description.properties.filter((p) => p.name !== 'resource');
+		const loose = fields.filter((p) => !p.displayOptions?.show?.resource).map((p) => p.name);
+		expect(loose).toEqual([]);
 	});
 });
