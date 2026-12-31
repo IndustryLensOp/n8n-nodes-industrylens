@@ -77,23 +77,28 @@ is a real, free live check.
 
 Competitor and Market fields are **resource locators**: pick live from a dropdown
 (fetched from `list_competitors` / `list_markets`) or type any name/domain/slug —
-list operations also support **Return All** (auto-pagination) and a **Simplify**
+list operations also support **Return All** (the most the API returns in one call: 50
+items, 8 for recommendations, 10 for likely competitors) and a **Simplify**
 toggle that returns the flattened array instead of the raw API response.
 
 ### IndustryLens Trigger (polling)
 
 | Event | Underlying tool | Notes |
 | --- | --- | --- |
-| New Competitor Move | `list_competitor_moves` | |
-| New Pricing Change | `get_pricing_changes` | supports `since` |
+| New Competitor Move | `get_competitor_moves_diff` | all tracked competitors, or one |
+| New Pricing Change | `get_pricing_changes` | |
 | New Recommendation | `get_recommendations` | account-tier only |
-| New Battlecard Update | `list_signals` (`signal_type=battlecard_update`) | account-tier only, best-effort proxy — depends on the account tagging signals this way |
-| New Fact | `list_signals` (`signal_type=fact`) | account-tier only, best-effort proxy |
+| New Battlecard Update | `get_battlecard` | account-tier only; needs a competitor |
+| New Fact | `list_signals` | account-tier only |
 
-Filters: Competitor, Market (where supported), Minimum Importance/Impact, Limit per Poll.
-Dedupe is id-based via `getWorkflowStaticData('node')`: the **first poll after activation
-records every current item as seen and emits nothing** (so activating the trigger never
-floods a workflow with the whole backlog) — only items that appear on a later poll fire.
+Every event has a stable `event_id`, plus `competitor` and `summary` where they apply.
+
+Filters: Competitor, Minimum Importance/Impact, Limit per Poll.
+
+**Fetch Test Event** in the editor returns up to 3 recent items, so you can build the rest
+of the workflow on real data. Once the workflow is active, the **first poll records every
+current item as seen and emits nothing**, so activating the trigger never floods a workflow
+with the backlog. Items that appear on a later poll fire once.
 
 ## Compatibility
 

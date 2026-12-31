@@ -27,6 +27,18 @@ export function pruneEmpty(obj: IDataObject): IDataObject {
 	return out;
 }
 
+/** The API rejects a higher `limit` than this (it does not clamp). */
+const DEFAULT_MAX_LIMIT = 50;
+const MAX_LIMITS: Record<string, number> = { get_recommendations: 8, get_likely_competitors: 10 };
+
+export function maxLimit(tool: string): number {
+	return MAX_LIMITS[tool] ?? DEFAULT_MAX_LIMIT;
+}
+
+export function clampLimit(tool: string, limit: number): number {
+	return Math.min(Math.max(1, limit), maxLimit(tool));
+}
+
 /** Splits a comma/newline separated string (e.g. a "Competitors" multi-value field) into a trimmed array. */
 export function splitList(value: string | undefined | null): string[] {
 	if (!value) return [];
